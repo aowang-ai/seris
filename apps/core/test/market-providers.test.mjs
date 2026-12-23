@@ -111,3 +111,55 @@ test('an unavailable funding interval leaves funding unknown without losing or p
   fail = false;
   assert.equal((await provider.quote(tradifi('NVDA'))).fundingHourlyPct, 0.02);
 });
+
+test('mention activity is optional and compares the latest reported day with the earlier ones', async t => {
+  const { default: mentions } = await import('../dist/extensions/builtin/mentions.js');
+  const previousKey = process.env.ASSETFEED_API_KEY;
+  t.after(() => { if (previousKey === undefined) delete process.env.ASSETFEED_API_KEY; else process.env.ASSETFEED_API_KEY = previousKey; });
+  const load = () => { const tools = []; mentions({ registerTool: tool => tools.push(tool) }); return tools; };
+  delete process.env.ASSETFEED_API_KEY;
+  assert.deepEqual(load(), []);
+  process.env.ASSETFEED_API_KEY = 'test-key';
+  const [tool] = load();
+
+  // Seven daily points ending the day before yesterday.
+  const day = ago => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  let series = [100, 100, 100, 100, 100, 100, 300].map((value, i) => ({ date: day(8 - i), value }));
+  let request;
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async (url, init) => {
+    request = { url: new URL(url), headers: init.headers };
+    return Response.json({ success: true, data: { series }, meta: null });
+  };
+
+  const result = await tool.execute('call', { class: 'stock', identifier: ' aapl ' });
+  assert.equal(request.url.origin + request.url.pathname, 'https://api.assetfeed.com/api/v2/get_chart_data');
+  assert.deepEqual(Object.fromEntries(request.url.searchParams), { class: 'stock', identifier: 'AAPL', kind: 'mentions', days: '7' });
+  assert.equal(request.headers.authorization, 'Bearer test-key');
+  assert.deepEqual(result.latest, { date: day(2), value: 300 });
+  assert.equal(result.usual, 100);
+  assert.equal(result.ratio, 3);
+  assert.equal(result.activity, 'well_above_usual');
+
+  series = series.map((point, i) => ({ ...point, value: i === 6 ? null : point.value }));
+  const gap = await tool.execute('call', { class: 'crypto', identifier: 'bitcoin' });
+  assert.equal(gap.latest.date, day(3), 'a null day is skipped, not counted as zero');
+  assert.equal(gap.latest.value, 100);
+
+  series = series.slice(0, 1);
+  assert.equal((await tool.execute('call', { class: 'crypto', identifier: 'bitcoin' })).activity, 'not_enough_data');
+  // Fixed dates, Monday to Sunday: a quiet weekend day is judged against the other one.
+  const week = values => values.map((value, i) => ({ date: `2026-11-0${i + 2}`, value }));
+  const check = async () => (await tool.execute('call', { class: 'stock', identifier: 'AAPL' })).activity;
+  series = week([500, 520, 480, 510, 490, 100, 110]);
+  assert.equal(await check(), 'usual', 'a normal weekend drop is not a signal');
+  series = week([500, 520, 480, 510, 490, 100, 400]);
+  assert.equal(await check(), 'well_above_usual');
+  series = week([500, 520, 480, 510, 490, 100, 110]).slice(0, 6);
+  assert.equal(await check(), 'not_enough_data', 'no other weekend day to compare with');
+  series = [];
+  assert.equal((await tool.execute('call', { class: 'crypto', identifier: 'bitcoin' })).error.kind, 'not_found');
+  globalThis.fetch = async () => new Response('{}', { status: 401 });
+  assert.equal((await tool.execute('call', { class: 'crypto', identifier: 'bitcoin' })).error.status, 401);
+});
