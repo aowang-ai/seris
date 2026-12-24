@@ -86,7 +86,7 @@ For upgrades, quit the old app before replacing it. Your local data is retained;
 
 **Bring your own model.** Seris supports cloud providers and local models through Ollama or LM Studio, including custom endpoints. Model requests go to the provider you configure and use its pricing and data policies. Desktop API keys are saved in the operating system credential store.
 
-**Know the data source.** Public market data comes from Hyperliquid, Binance spot, Binance traditional-finance perpetuals and Hyperliquid xyz. Stock, ETF, commodity, FX and index instruments on perpetual venues show contract prices. For US stocks and ETFs, connect Longbridge from Markets and complete browser authorization; access depends on your account permissions. Crypto news requires `CRYPTOCOMPARE_API_KEY` in the startup environment.
+**Know the data source.** Public market data comes from Hyperliquid, Binance spot, Binance traditional-finance perpetuals and Hyperliquid xyz. Stock, ETF, commodity, FX and index instruments on perpetual venues show contract prices. For US stocks and ETFs, connect Longbridge from Markets and complete browser authorization; access depends on your account permissions. Crypto news requires `CRYPTOCOMPARE_API_KEY` in the startup environment. Mention activity is optional: with an [AssetFeed](https://assetfeed.com/market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=seris) key in `ASSETFEED_API_KEY`, the agent can check whether a coin or US stock is being mentioned more than usual.
 
 **Keep your workspace.** Conversations, watchlists, strategies and backtest results are stored locally. Approved browser and terminal tools can use your local environment; see [Security](SECURITY.md) for the permission model.
 
